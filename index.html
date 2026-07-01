@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Урания — буфер обмена</title>
+  <meta name="description" content="Хранилище скопированного: история, поиск, сниппеты." />
+  <meta name="theme-color" content="#6E56CF" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Урания" />
+  <style>
+    :root {
+      --accent: #6E56CF;
+      --accent-2: #7C3AED;
+      --indigo: #4F46E5;
+      --c-text: #6E56CF;
+      --c-link: #3B82F6;
+      --c-image: #14A884;
+      --c-snippet: #8F6BDB;
+
+      --bg: #f6f5fb;
+      --surface: rgba(255, 255, 255, 0.72);
+      --surface-solid: #ffffff;
+      --border: rgba(20, 16, 40, 0.09);
+      --ink: #17141f;
+      --ink-2: rgba(23, 20, 31, 0.6);
+      --ink-3: rgba(23, 20, 31, 0.4);
+
+      --serif: "New York", ui-serif, Georgia, "Times New Roman", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+
+      --r-lg: 18px;
+      --r-md: 12px;
+      --r-sm: 9px;
+      --shadow: 0 10px 40px rgba(30, 20, 70, 0.14);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #100f18;
+        --surface: rgba(30, 27, 45, 0.66);
+        --surface-solid: #1b1926;
+        --border: rgba(255, 255, 255, 0.09);
+        --ink: #ece9f5;
+        --ink-2: rgba(236, 233, 245, 0.62);
+        --ink-3: rgba(236, 233, 245, 0.4);
+        --shadow: 0 10px 44px rgba(0, 0, 0, 0.5);
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: var(--sans);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 15% -10%, rgba(110, 86, 207, 0.14), transparent 60%),
+        radial-gradient(1000px 500px at 110% 10%, rgba(124, 58, 237, 0.12), transparent 55%),
+        var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+    .app {
+      max-width: 720px; margin: 0 auto; min-height: 100%;
+      display: flex; flex-direction: column;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 10;
+      padding: 18px 18px 12px;
+      backdrop-filter: saturate(1.4) blur(18px);
+      -webkit-backdrop-filter: saturate(1.4) blur(18px);
+      background: linear-gradient(var(--bg), rgba(0,0,0,0));
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .brand h1 { font-family: var(--serif); font-size: 24px; font-weight: 700; margin: 0; letter-spacing: 0.2px; }
+    .brand .sub { font-size: 11.5px; color: var(--ink-2); margin-top: 1px; }
+    .install-btn {
+      margin-left: auto; border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink); font-size: 12px; font-weight: 600; padding: 7px 12px;
+      border-radius: 999px; cursor: pointer; display: none;
+    }
+    .install-btn.show { display: inline-block; }
+
+    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    .btn {
+      border: none; cursor: pointer; font-family: var(--sans); font-size: 13.5px; font-weight: 600;
+      border-radius: var(--r-md); padding: 11px 14px; display: inline-flex; align-items: center; gap: 8px;
+      justify-content: center;
+    }
+    .btn.primary {
+      color: #fff; flex: 1;
+      background: linear-gradient(135deg, var(--indigo), var(--accent-2));
+      box-shadow: 0 8px 22px rgba(110, 86, 207, 0.4);
+    }
+    .btn.primary:active { transform: translateY(1px); }
+    .btn.ghost { background: var(--surface); color: var(--ink); border: 1px solid var(--border); }
+
+    /* Search + filters */
+    .toolbar { padding: 4px 18px 6px; }
+    .search {
+      width: 100%; border: 1px solid var(--border); background: var(--surface);
+      border-radius: var(--r-md); padding: 11px 14px; font-size: 14px; color: var(--ink);
+      font-family: var(--sans);
+    }
+    .search::placeholder { color: var(--ink-3); }
+    .search:focus { outline: 2px solid rgba(110, 86, 207, 0.35); outline-offset: 1px; }
+    .chips { display: flex; gap: 7px; overflow-x: auto; padding: 11px 18px 4px; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      white-space: nowrap; border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink-2); font-size: 12.5px; font-weight: 600; padding: 7px 12px;
+      border-radius: 999px; cursor: pointer; display: flex; align-items: center; gap: 6px;
+    }
+    .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .chip.active { color: #fff; background: var(--accent); border-color: transparent; }
+    .chip.active .dot { background: #fff !important; }
+
+    /* List */
+    main { flex: 1; padding: 8px 14px 28px; }
+    .card {
+      display: flex; gap: 12px; align-items: flex-start;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r-md); padding: 12px 12px; margin: 8px 0;
+      box-shadow: 0 1px 2px rgba(20,16,40,0.03); cursor: pointer;
+      transition: transform .08s ease, box-shadow .12s ease, border-color .12s ease;
+    }
+    .card:hover { border-color: rgba(110,86,207,0.35); box-shadow: var(--shadow); }
+    .card:active { transform: scale(0.995); }
+    .tile {
+      flex: none; width: 38px; height: 38px; border-radius: var(--r-sm);
+      display: grid; place-items: center; font-size: 17px;
+    }
+    .body { min-width: 0; flex: 1; }
+    .preview { font-size: 14px; line-height: 1.35; word-break: break-word; }
+    .card.mono .preview { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+    .preview.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .meta { margin-top: 6px; font-size: 11px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; }
+    .row-actions { flex: none; display: flex; gap: 2px; }
+    .icon-btn {
+      border: none; background: transparent; cursor: pointer; color: var(--ink-3);
+      width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 14px;
+    }
+    .icon-btn:hover { background: rgba(110,86,207,0.12); color: var(--accent); }
+    .icon-btn.on { color: var(--accent); }
+    img.shot { max-width: 100%; border-radius: 8px; display: block; }
+
+    /* Empty state */
+    .empty { text-align: center; padding: 56px 26px; }
+    .empty .spark {
+      font-size: 30px;
+      background: linear-gradient(135deg, var(--indigo), var(--accent-2));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .empty blockquote {
+      font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--ink-2);
+      margin: 16px auto 8px; max-width: 30ch; line-height: 1.4;
+    }
+    .empty cite { font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: 0.7px;
+      text-transform: uppercase; color: var(--ink-3); }
+    .empty .hint { margin-top: 18px; font-size: 12px; color: var(--ink-3); }
+
+    /* Toast */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+      background: #17141f; color: #fff; font-size: 13px; font-weight: 600;
+      padding: 10px 16px; border-radius: 999px; box-shadow: var(--shadow);
+      transition: opacity .2s ease, transform .2s ease; z-index: 50;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    footer { text-align: center; padding: 10px 18px 22px; color: var(--ink-3); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="" />
+        <div>
+          <h1>Урания</h1>
+          <div class="sub">память о том, что прошло через руки</div>
+        </div>
+        <button class="install-btn" id="installBtn">Установить</button>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="pasteBtn">⌘ Вставить из буфера</button>
+        <button class="btn ghost" id="addBtn" title="Добавить вручную">＋</button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <input class="search" id="search" type="search" placeholder="Поиск по истории…" autocomplete="off" />
+    </div>
+    <div class="chips" id="chips"></div>
+
+    <main id="list"></main>
+    <footer>Данные хранятся только на этом устройстве. Иосиф Бродский, «К Урании».</footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    const KEY = "urania.items.v1";
+    const MAX = 250;
+    const EPIGRAPHS = [
+      ["У всего есть предел: в том числе у печали.", "Иосиф Бродский, «К Урании»"],
+      ["Не выходи из комнаты, не совершай ошибку.", "Иосиф Бродский"],
+      ["Ниоткуда с любовью, надцатого мартобря…", "Иосиф Бродский, «Часть речи»"],
+      ["Если выпало в Империи родиться,\nлучше жить в глухой провинции у моря.", "Иосиф Бродский, «Письма римскому другу»"],
+    ];
+    const TYPES = {
+      all:     { label: "Всё",         color: "var(--accent)" },
+      text:    { label: "Текст",       color: "var(--c-text)" },
+      link:    { label: "Ссылки",      color: "var(--c-link)" },
+      image:   { label: "Картинки",    color: "var(--c-image)" },
+      snippet: { label: "Сниппеты",    color: "var(--c-snippet)" },
+      pinned:  { label: "Закреплённое", color: "var(--accent)" },
+    };
+
+    let state = load();
+    let filter = "all";
+    let query = "";
+
+    const $ = (s) => document.querySelector(s);
+    const listEl = $("#list"), chipsEl = $("#chips"), toastEl = $("#toast");
+
+    // ---------- storage ----------
+    function load() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
+    }
+    function save() {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        try { localStorage.setItem(KEY, JSON.stringify(state)); return; }
+        catch { // quota — drop the oldest unpinned/non-snippet item and retry
+          const i = [...state].reverse().findIndex((x) => !x.pinned && x.type !== "snippet");
+          if (i < 0) return;
+          state.splice(state.length - 1 - i, 1);
+        }
+      }
+    }
+
+    // ---------- helpers ----------
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const isLink = (t) => /^\s*https?:\/\/\S+\s*$/i.test(t) || /https?:\/\/\S+/i.test(t);
+    function typeOf(item) {
+      if (item.snippet) return "snippet";
+      if (item.image) return "image";
+      if (isLink(item.text || "")) return "link";
+      return "text";
+    }
+    function hashText(t) { return "t:" + (t || "").trim(); }
+    function relTime(ts) {
+      const s = Math.floor((Date.now() - ts) / 1000);
+      if (s < 60) return "только что";
+      const m = Math.floor(s / 60); if (m < 60) return m + " мин";
+      const h = Math.floor(m / 60); if (h < 24) return h + " ч";
+      const d = Math.floor(h / 24); return d + " дн";
+    }
+    function toast(msg) {
+      toastEl.textContent = msg; toastEl.classList.add("show");
+      clearTimeout(toast._t); toast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+    }
+
+    // ---------- mutations ----------
+    function addText(text) {
+      const clean = (text || "").replace(/\r/g, "");
+      if (!clean.trim()) return false;
+      const key = hashText(clean);
+      const idx = state.findIndex((x) => !x.image && hashText(x.text) === key);
+      if (idx >= 0) {
+        const [it] = state.splice(idx, 1); it.ts = Date.now(); it.count = (it.count || 1) + 1;
+        state.unshift(it);
+      } else {
+        state.unshift({ id: uid(), text: clean, ts: Date.now(), count: 1, pinned: false });
+        trim();
+      }
+      save(); render(); return true;
+    }
+    function addImage(dataUrl) {
+      state.unshift({ id: uid(), image: dataUrl, ts: Date.now(), pinned: false }); trim(); save(); render();
+    }
+    function trim() {
+      let kept = [], seen = 0;
+      for (const it of state) {
+        if (it.pinned || it.snippet) { kept.push(it); continue; }
+        if (++seen <= MAX) kept.push(it);
+      }
+      state = kept;
+    }
+    function remove(id) { state = state.filter((x) => x.id !== id); save(); render(); }
+    function togglePin(id) { const it = state.find((x) => x.id === id); if (it) { it.pinned = !it.pinned; save(); render(); } }
+    function toggleSnippet(id) { const it = state.find((x) => x.id === id); if (it && !it.image) { it.snippet = !it.snippet; save(); render(); } }
+
+    async function copy(item) {
+      try {
+        if (item.image) {
+          const blob = await (await fetch(item.image)).blob();
+          await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+        } else {
+          await navigator.clipboard.writeText(item.text);
+        }
+        item.ts = Date.now(); save();
+        toast("Скопировано");
+      } catch { toast("Не удалось скопировать"); }
+    }
+
+    // ---------- capture ----------
+    async function captureFromClipboard() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text && text.trim()) { addText(text); toast("Добавлено из буфера"); }
+        else toast("В буфере нет текста");
+      } catch {
+        toast("Разреши доступ или нажми Cmd/Ctrl+V");
+      }
+    }
+    document.addEventListener("paste", (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (items) {
+        for (const it of items) {
+          if (it.type.startsWith("image/")) {
+            const file = it.getAsFile();
+            const reader = new FileReader();
+            reader.onload = () => addImage(reader.result);
+            reader.readAsDataURL(file);
+            toast("Картинка добавлена");
+            return;
+          }
+        }
+      }
+      const text = e.clipboardData && e.clipboardData.getData("text");
+      if (text && text.trim()) { addText(text); toast("Добавлено"); }
+    });
+
+    // ---------- render ----------
+    function visibleItems() {
+      const q = query.trim().toLowerCase();
+      return state
+        .slice()
+        .sort((a, b) => (b.pinned - a.pinned) || (b.ts - a.ts))
+        .filter((it) => {
+          if (filter === "pinned") return it.pinned;
+          if (filter !== "all" && typeOf(it) !== filter) return false;
+          if (!q) return true;
+          return (it.text || "изображение").toLowerCase().includes(q);
+        });
+    }
+
+    function renderChips() {
+      chipsEl.innerHTML = "";
+      for (const key of ["all", "text", "link", "image", "snippet", "pinned"]) {
+        const t = TYPES[key];
+        const el = document.createElement("button");
+        el.className = "chip" + (filter === key ? " active" : "");
+        el.innerHTML = `<span class="dot" style="background:${t.color}"></span>${t.label}`;
+        el.onclick = () => { filter = key; render(); };
+        chipsEl.appendChild(el);
+      }
+    }
+
+    function tileFor(item) {
+      const type = typeOf(item);
+      const color = TYPES[type].color;
+      const glyph = { text: "¶", link: "↗", image: "▦", snippet: "❝" }[type] || "¶";
+      return `<div class="tile" style="color:${color};background:color-mix(in srgb, ${color} 15%, transparent)">${glyph}</div>`;
+    }
+
+    function cardEl(item) {
+      const type = typeOf(item);
+      const el = document.createElement("div");
+      el.className = "card" + (type === "text" && (item.text || "").includes("\n") ? " mono" : "");
+      const preview = item.image
+        ? `<img class="shot" src="${item.image}" alt="картинка" />`
+        : `<div class="preview clamp">${escapeHtml(item.text)}</div>`;
+      const metaBits = [TYPES[type].label, relTime(item.ts)];
+      if (item.count > 1) metaBits.push("×" + item.count);
+      el.innerHTML = `
+        ${tileFor(item)}
+        <div class="body">
+          ${preview}
+          <div class="meta">${metaBits.map(escapeHtml).join(" · ")}</div>
+        </div>
+        <div class="row-actions">
+          <button class="icon-btn ${item.snippet ? "on" : ""}" title="Сниппет" data-a="snip">${item.image ? "" : "❝"}</button>
+          <button class="icon-btn ${item.pinned ? "on" : ""}" title="Закрепить" data-a="pin">✎</button>
+          <button class="icon-btn" title="Удалить" data-a="del">🗑</button>
+        </div>`;
+      el.onclick = (e) => {
+        const a = e.target.closest("[data-a]");
+        if (!a) { copy(item); return; }
+        e.stopPropagation();
+        if (a.dataset.a === "pin") togglePin(item.id);
+        else if (a.dataset.a === "snip") toggleSnippet(item.id);
+        else if (a.dataset.a === "del") remove(item.id);
+      };
+      // Replace pin glyph with a proper pin symbol
+      el.querySelector('[data-a="pin"]').textContent = item.pinned ? "📌" : "📍";
+      return el;
+    }
+
+    function render() {
+      renderChips();
+      const items = visibleItems();
+      listEl.innerHTML = "";
+      if (items.length === 0) { listEl.appendChild(emptyEl()); return; }
+      const frag = document.createDocumentFragment();
+      items.forEach((it) => frag.appendChild(cardEl(it)));
+      listEl.appendChild(frag);
+    }
+
+    function emptyEl() {
+      const [text, author] = query || filter !== "all"
+        ? ["Ничего не найдено", ""]
+        : EPIGRAPHS[Math.floor(Date.now() / 3600000) % EPIGRAPHS.length];
+      const el = document.createElement("div");
+      el.className = "empty";
+      if (author) {
+        el.innerHTML = `<div class="spark">✦</div>
+          <blockquote>${escapeHtml(text)}</blockquote>
+          <cite>${escapeHtml(author)}</cite>
+          <div class="hint">Нажми «Вставить из буфера» или Cmd/Ctrl+V</div>`;
+      } else {
+        el.innerHTML = `<div class="spark">✦</div><blockquote>${escapeHtml(text)}</blockquote>`;
+      }
+      return el;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    // ---------- wire up ----------
+    $("#pasteBtn").onclick = captureFromClipboard;
+    $("#addBtn").onclick = () => {
+      const t = prompt("Добавить запись:");
+      if (t) addText(t);
+    };
+    $("#search").addEventListener("input", (e) => { query = e.target.value; render(); });
+
+    // Install prompt (Android / desktop Chrome)
+    let deferredPrompt = null;
+    const installBtn = $("#installBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault(); deferredPrompt = e; installBtn.classList.add("show");
+    });
+    installBtn.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt(); await deferredPrompt.userChoice;
+      deferredPrompt = null; installBtn.classList.remove("show");
+    };
+
+    // Service worker (only over http/https)
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    }
+
+    render();
+  })();
+  </script>
+</body>
+</html>
